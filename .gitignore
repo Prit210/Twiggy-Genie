@@ -2,3 +2,5 @@ dataset/
 *.db
 __pycache__/
 .venv
+.env
+.env.example
