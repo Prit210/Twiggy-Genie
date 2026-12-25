@@ -1,37 +1,11 @@
 import json
 from collections.abc import Generator
-from datetime import datetime, timezone
 
-from sqlalchemy import (
-    Boolean,
-    DateTime,
-    Float,
-    ForeignKey,
-    Integer,
-    JSON,
-    String,
-    Text,
-    create_engine,
-    event,
-    func,
-    select,
-)
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import (
-    DeclarativeBase,
-    Mapped,
-    Session,
-    mapped_column,
-    relationship,
-    sessionmaker,
-)
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from src.config import settings
-
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
 
 connect_args = (
     {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
@@ -64,128 +38,17 @@ class Base(DeclarativeBase):
     pass
 
 
-class Restaurant(Base):
-    __tablename__ = "restaurants"
-
-    id: Mapped[str] = mapped_column(String(16), primary_key=True)
-    name: Mapped[str] = mapped_column(String(200), nullable=False)
-    city: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    cuisine: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    lat: Mapped[float] = mapped_column(Float, nullable=False)
-    lng: Mapped[float] = mapped_column(Float, nullable=False)
-    rating: Mapped[float] = mapped_column(Float, nullable=False)
-    open_hours: Mapped[str] = mapped_column(String(50), nullable=False)
-    is_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    price_band: Mapped[int] = mapped_column(Integer, nullable=False)
-
-    dishes: Mapped[list["Dish"]] = relationship(
-        back_populates="restaurant",
-        cascade="all, delete-orphan",
-    )
-
-
-class Dish(Base):
-    __tablename__ = "dishes"
-
-    id: Mapped[str] = mapped_column(String(16), primary_key=True)
-    restaurant_id: Mapped[str] = mapped_column(
-        String(16),
-        ForeignKey("restaurants.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
-    veg_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
-    jain_friendly: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    spice_level: Mapped[int] = mapped_column(Integer, nullable=False)
-    allergens: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
-    price: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    prep_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
-    rating: Mapped[float] = mapped_column(Float, nullable=False)
-
-    restaurant: Mapped[Restaurant] = relationship(back_populates="dishes")
-
-
-class CartItem(Base):
-    __tablename__ = "cart_items"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    session_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    dish_id: Mapped[str] = mapped_column(
-        String(16),
-        ForeignKey("dishes.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    quantity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=_utcnow,
-        nullable=False,
-    )
-
-    dish: Mapped[Dish] = relationship()
-
-
-class Order(Base):
-    __tablename__ = "orders"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    session_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    restaurant_id: Mapped[str] = mapped_column(
-        String(16),
-        ForeignKey("restaurants.id"),
-        nullable=False,
-    )
-    status: Mapped[str] = mapped_column(String(32), default="placed", nullable=False)
-    total_amount: Mapped[int] = mapped_column(Integer, nullable=False)
-    eta_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
-    delivery_address: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    delivery_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
-    delivery_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=_utcnow,
-        nullable=False,
-    )
-
-    restaurant: Mapped[Restaurant] = relationship()
-    items: Mapped[list["OrderItem"]] = relationship(
-        back_populates="order",
-        cascade="all, delete-orphan",
-    )
-
-
-class OrderItem(Base):
-    __tablename__ = "order_items"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    order_id: Mapped[str] = mapped_column(
-        String(64),
-        ForeignKey("orders.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    dish_id: Mapped[str] = mapped_column(
-        String(16),
-        ForeignKey("dishes.id"),
-        nullable=False,
-    )
-    dish_name: Mapped[str] = mapped_column(String(200), nullable=False)
-    unit_price: Mapped[int] = mapped_column(Integer, nullable=False)
-    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
-
-    order: Mapped[Order] = relationship(back_populates="items")
-    dish: Mapped[Dish] = relationship()
-
-
 def init_db() -> None:
     """Create all database tables if they do not exist."""
+    import src.models  # noqa: F401 - register ORM models on Base.metadata
+
     Base.metadata.create_all(bind=engine)
 
 
 def seed_db() -> dict[str, int]:
     """Idempotently seed restaurants and dishes from dataset JSON files."""
+    from src.models import Dish, Restaurant
+
     inserted = {"restaurants": 0, "dishes": 0}
 
     with SessionLocal() as db:

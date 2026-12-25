@@ -6,7 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.config import settings
-from src.database import Dish, Restaurant, get_db, init_db, seed_db
+from src.database import get_db, init_db, seed_db
+from src.models import Dish, Restaurant
 
 
 @asynccontextmanager
