@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twiggy Genie — AI Food Ordering Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bg-stone-50 text-stone-900 min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b border-stone-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-orange-500 text-white font-bold flex items-center justify-center text-sm shadow-sm">
+          TG
+        </div>
+        <div>
+          <h1 class="font-semibold text-sm leading-tight">Twiggy Genie</h1>
+          <p class="text-[11px] text-stone-500 leading-tight">AI Food Ordering Assistant</p>
+        </div>
+      </div>
+
+      <div id="header-user" class="hidden items-center gap-2.5">
+        <span id="user-badge" class="text-xs px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 font-medium"></span>
+        <button id="btn-open-profile" class="text-xs px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 transition">
+          Profile
+        </button>
+        <button id="btn-logout" class="text-xs px-3 py-1.5 rounded-lg text-stone-600 hover:bg-stone-100 transition">
+          Logout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Chat & Tool Trace Pane -->
+    <section class="lg:col-span-8 flex flex-col bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden min-h-[75vh]">
+      <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-stone-50/70">
+        <div>
+          <h2 class="text-sm font-semibold">Chat with Genie</h2>
+          <p class="text-xs text-stone-500">Ask for dishes, respect diet/allergens, preview & confirm before ordering.</p>
+        </div>
+        <button id="btn-toggle-traces" class="text-xs px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-100 transition">
+          Hide Tool Traces
+        </button>
+      </div>
+
+      <!-- Messages -->
+      <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 custom-scroll">
+        <div class="chat-bubble bot">
+          <p class="text-sm">Hi! I'm <strong>Genie</strong>. Tell me what you're craving—spice level, budget, ETA, or dietary needs—and I'll find safe options for you.</p>
+        </div>
+      </div>
+
+      <!-- Tool Call Trace Panel (G1) -->
+      <div id="trace-panel" class="border-t border-stone-100 bg-stone-50/80 px-4 py-2.5 max-h-40 overflow-y-auto custom-scroll">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-stone-500">MCP Tool Trace</span>
+          <button id="btn-clear-traces" class="text-[11px] text-stone-400 hover:text-stone-600">Clear</button>
+        </div>
+        <div id="trace-list" class="space-y-1.5 text-xs text-stone-500">
+          <p class="italic text-[11px]">Tool calls will appear here as Genie searches menus, checks guardrails, and manages orders.</p>
+        </div>
+      </div>
+
+      <!-- Composer -->
+      <form id="chat-form" class="p-3 border-t border-stone-200 bg-white flex gap-2">
+        <input
+          id="chat-input"
+          type="text"
+          autocomplete="off"
+          placeholder="e.g. Find spicy veg food under ₹300 arriving in 30 minutes..."
+          class="flex-1 rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400"
+        />
+        <button
+          id="chat-send"
+          type="submit"
+          class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium transition disabled:opacity-50"
+        >
+          Send
+        </button>
+      </form>
+    </section>
+
+    <!-- Right Sidebar: Cart + Live Order Tracker -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+      <!-- Cart Card -->
+      <div class="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Live Cart</h2>
+          <button id="btn-clear-cart" class="text-xs text-stone-400 hover:text-red-500 hidden">Clear</button>
+        </div>
+        <div id="cart-body" class="p-4 space-y-3">
+          <p class="text-xs text-stone-500">Your cart is empty.</p>
+        </div>
+        <div id="cart-footer" class="hidden px-4 pb-4 space-y-2.5">
+          <div class="border-t border-stone-100 pt-3 text-xs space-y-1">
+            <div class="flex justify-between text-stone-600">
+              <span>Subtotal</span><span id="cart-subtotal">₹0</span>
+            </div>
+            <div class="flex justify-between text-stone-600">
+              <span>Delivery Fee</span><span id="cart-fee">₹0</span>
+            </div>
+            <div class="flex justify-between font-semibold text-sm text-stone-900 pt-1">
+              <span>Total</span><span id="cart-total">₹0</span>
+            </div>
+          </div>
+          <div id="hv-warning" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-2.5 py-2">
+            High-value order (&gt; ₹2,000). Second confirmation required before placing.
+          </div>
+          <button
+            id="btn-preview-order"
+            class="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-medium transition"
+          >
+            Preview Order
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Order Tracker (G3) -->
+      <div class="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Order Tracker</h2>
+          <button id="btn-refresh-orders" class="text-xs text-stone-400 hover:text-stone-600">Refresh</button>
+        </div>
+        <div id="order-tracker" class="p-4 space-y-3">
+          <p class="text-xs text-stone-500">No active orders yet.</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Order Confirmation Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <h3 class="text-base font-semibold">Confirm Your Order</h3>
+      <div id="confirm-summary" class="text-xs space-y-1.5 bg-stone-50 rounded-xl p-3 border border-stone-200"></div>
+      <label id="confirm-hv-wrap" class="hidden flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+        <input id="confirm-hv-check" type="checkbox" class="mt-0.5 accent-orange-500" />
+        <span>I explicitly confirm placing this high-value order exceeding ₹2,000.</span>
+      </label>
+      <p id="confirm-error" class="hidden text-xs text-red-600"></p>
+      <div class="flex gap-2 justify-end">
+        <button id="btn-confirm-cancel" class="px-4 py-2 rounded-lg border border-stone-300 text-xs font-medium hover:bg-stone-50">
+          Cancel
+        </button>
+        <button id="btn-confirm-place" class="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium">
+          Place Order
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Drawer / Modal -->
+  <div id="profile-modal" class="hidden fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+    <form id="profile-form" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold">Your Profile & Guardrails</h3>
+        <button type="button" id="btn-close-profile" class="text-stone-400 hover:text-stone-600 text-sm">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <label class="col-span-2 block">
+          <span class="text-stone-600 font-medium">Full Name</span>
+          <input id="prof-name" type="text" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="block">
+          <span class="text-stone-600 font-medium">City</span>
+          <select id="prof-city" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm bg-white">
+            <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+            <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="text-stone-600 font-medium">Diet</span>
+          <select id="prof-diet" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm bg-white">
+            <option value="veg">Veg</option>
+            <option value="jain">Jain</option>
+            <option value="eggetarian">Eggetarian</option>
+            <option value="nonveg">Non-Veg</option>
+          </select>
+        </label>
+        <label class="col-span-2 block">
+          <span class="text-stone-600 font-medium">Delivery Address</span>
+          <input id="prof-address" type="text" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="block">
+          <span class="text-stone-600 font-medium">Allergens (comma-sep)</span>
+          <input id="prof-allergens" type="text" placeholder="peanut, gluten" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="block">
+          <span class="text-stone-600 font-medium">Default Budget (₹)</span>
+          <input id="prof-budget" type="number" min="0" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </label>
+      </div>
+      <p id="profile-msg" class="hidden text-xs text-emerald-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btn-cancel-profile" class="px-4 py-2 rounded-lg border border-stone-300 text-xs font-medium hover:bg-stone-50">
+          Close
+        </button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium">
+          Save Profile
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-orange-500 text-white font-bold flex items-center justify-center">TG</div>
+        <div>
+          <h2 class="text-lg font-bold leading-tight">Welcome to Twiggy Genie</h2>
+          <p class="text-xs text-stone-500">Sign in to order with strict diet & allergen guardrails</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 bg-stone-100 rounded-xl p-1 text-xs font-medium">
+        <button id="tab-login" type="button" class="py-1.5 rounded-lg bg-white shadow-sm">Login</button>
+        <button id="tab-signup" type="button" class="py-1.5 rounded-lg text-stone-500">Sign Up</button>
+      </div>
+
+      <form id="auth-form" class="space-y-3 text-xs">
+        <label class="block">
+          <span class="text-stone-600 font-medium">Email</span>
+          <input id="auth-email" type="email" required placeholder="you@example.com" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="block">
+          <span class="text-stone-600 font-medium">Password</span>
+          <input id="auth-password" type="password" required minlength="6" placeholder="••••••" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </label>
+
+        <div id="signup-extra" class="hidden grid grid-cols-2 gap-2.5">
+          <label class="col-span-2 block">
+            <span class="text-stone-600 font-medium">Full Name</span>
+            <input id="auth-name" type="text" placeholder="Your name" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+          </label>
+          <label class="block">
+            <span class="text-stone-600 font-medium">City</span>
+            <select id="auth-city" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm bg-white">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-stone-600 font-medium">Diet</span>
+            <select id="auth-diet" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm bg-white">
+              <option value="veg">Veg</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-stone-600 font-medium">Allergens</span>
+            <input id="auth-allergens" type="text" placeholder="peanut, shellfish" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+          </label>
+          <label class="block">
+            <span class="text-stone-600 font-medium">Budget (₹)</span>
+            <input id="auth-budget" type="number" value="500" min="0" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+          </label>
+        </div>
+
+        <p id="auth-error" class="hidden text-xs text-red-600"></p>
+        <button id="auth-submit" type="submit" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium transition">
+          Login
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
