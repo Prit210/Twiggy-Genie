@@ -1,3 +1,4 @@
 dataset/
 *.db
 __pycache__/
+.venv
