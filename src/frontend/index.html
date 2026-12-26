@@ -35,9 +35,9 @@
 
   <!-- Main Workspace -->
   <main class="max-w-7xl w-full mx-auto px-4 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <!-- Chat & Tool Trace Pane -->
-    <section class="lg:col-span-8 flex flex-col bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden min-h-[75vh]">
-      <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-stone-50/70">
+    <!-- Chat Pane -->
+    <section class="lg:col-span-8 flex flex-col bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden h-[calc(100vh-5.5rem)] max-h-[calc(100vh-5.5rem)] min-h-[480px]">
+      <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-stone-50/70 flex-shrink-0">
         <div>
           <h2 class="text-sm font-semibold">Chat with Genie</h2>
           <p class="text-xs text-stone-500">Ask for dishes, respect diet/allergens, preview & confirm before ordering.</p>
@@ -48,25 +48,14 @@
       </div>
 
       <!-- Messages -->
-      <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 custom-scroll">
+      <div id="chat-messages" class="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 custom-scroll">
         <div class="chat-bubble bot">
           <p class="text-sm">Hi! I'm <strong>Genie</strong>. Tell me what you're craving—spice level, budget, ETA, or dietary needs—and I'll find safe options for you.</p>
         </div>
       </div>
 
-      <!-- Tool Call Trace Panel (G1) -->
-      <div id="trace-panel" class="border-t border-stone-100 bg-stone-50/80 px-4 py-2.5 max-h-40 overflow-y-auto custom-scroll">
-        <div class="flex items-center justify-between mb-1.5">
-          <span class="text-[11px] font-semibold uppercase tracking-wide text-stone-500">MCP Tool Trace</span>
-          <button id="btn-clear-traces" class="text-[11px] text-stone-400 hover:text-stone-600">Clear</button>
-        </div>
-        <div id="trace-list" class="space-y-1.5 text-xs text-stone-500">
-          <p class="italic text-[11px]">Tool calls will appear here as Genie searches menus, checks guardrails, and manages orders.</p>
-        </div>
-      </div>
-
       <!-- Composer -->
-      <form id="chat-form" class="p-3 border-t border-stone-200 bg-white flex gap-2">
+      <form id="chat-form" class="p-3 border-t border-stone-200 bg-white flex gap-2 flex-shrink-0">
         <input
           id="chat-input"
           type="text"
@@ -84,8 +73,28 @@
       </form>
     </section>
 
-    <!-- Right Sidebar: Cart + Live Order Tracker -->
+    <!-- Right Sidebar: History + Cart + Live Order Tracker -->
     <aside class="lg:col-span-4 flex flex-col gap-4">
+      <!-- Order History Card -->
+      <div class="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
+          <h2 class="text-sm font-semibold">History</h2>
+          <button id="btn-refresh-history" class="text-xs text-stone-400 hover:text-stone-600">Refresh</button>
+        </div>
+        <div class="px-3 py-1.5 border-b border-stone-100 bg-stone-50/70 flex items-center justify-between text-[11px]">
+          <button id="btn-history-older" type="button" class="px-2 py-0.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+            ← Older
+          </button>
+          <span id="history-month-label" class="font-semibold text-stone-700">This Month</span>
+          <button id="btn-history-newer" type="button" class="px-2 py-0.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+            Newer →
+          </button>
+        </div>
+        <div id="order-history" class="p-3 space-y-3 max-h-64 overflow-y-auto custom-scroll">
+          <p class="text-xs text-stone-500 px-1">No past orders yet.</p>
+        </div>
+      </div>
+
       <!-- Cart Card -->
       <div class="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between">

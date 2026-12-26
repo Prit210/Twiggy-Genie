@@ -8,6 +8,10 @@
     pendingPreview: null,
     orderStream: null,
     tracesVisible: true,
+    historyMonth: null,
+    historyPrevMonth: null,
+    historyNextMonth: null,
+    historyPollTimer: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -84,8 +88,11 @@
     $("header-user").classList.remove("hidden");
     $("header-user").classList.add("flex");
     $("user-badge").textContent = `${state.user.city} • ${state.user.diet}`;
+    state.historyMonth = null;
     refreshCart();
     refreshOrders();
+    loadHistory(null);
+    startHistoryAutoRefresh();
   }
 
   async function handleAuthSubmit(e) {
@@ -125,11 +132,20 @@
 
   async function handleLogout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    stopHistoryAutoRefresh();
     if (state.orderStream) {
       state.orderStream.close();
       state.orderStream = null;
     }
     state.user = null;
+    state.historyMonth = null;
+    state.historyPrevMonth = null;
+    state.historyNextMonth = null;
+    $("history-month-label").textContent = "This Month";
+    $("btn-history-older").disabled = true;
+    $("btn-history-newer").disabled = true;
+    $("order-history").innerHTML = '<p class="text-xs text-stone-500 px-1">No past orders yet.</p>';
+    $("order-tracker").innerHTML = '<p class="text-xs text-stone-500">No active orders yet.</p>';
     $("auth-modal").classList.remove("hidden");
     $("header-user").classList.add("hidden");
     $("header-user").classList.remove("flex");
@@ -167,10 +183,9 @@
     $("profile-msg").classList.remove("hidden");
   }
 
-  // ---- Tool Traces ----
-  function addTraceCard(trace) {
-    const list = $("trace-list");
-    if (list.querySelector("p.italic")) list.innerHTML = "";
+  // ---- Tool Traces (inline per agent turn) ----
+  function addTraceCard(trace, container) {
+    if (!container) return;
     const card = document.createElement("div");
     card.className = "trace-card";
     const status = trace.status || "success";
@@ -186,8 +201,26 @@
       </div>
       <span class="trace-badge ${escapeHtml(status)}">${escapeHtml(status)}</span>
     `;
-    list.appendChild(card);
-    $("trace-panel").scrollTop = $("trace-panel").scrollHeight;
+    container.appendChild(card);
+    $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+  }
+
+  function createBotTurn() {
+    const turnEl = document.createElement("div");
+    turnEl.className = "assistant-turn";
+
+    const tracesEl = document.createElement("div");
+    tracesEl.className = "inline-traces";
+
+    const botEl = document.createElement("div");
+    botEl.className = "chat-bubble bot text-sm";
+    botEl.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+
+    turnEl.appendChild(tracesEl);
+    turnEl.appendChild(botEl);
+    $("chat-messages").appendChild(turnEl);
+    $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+    return { turnEl, tracesEl, botEl };
   }
 
   // ---- Chat SSE ----
@@ -210,8 +243,7 @@
     $("chat-send").disabled = true;
     appendMessage("user", message);
 
-    const botEl = appendMessage("bot", "");
-    botEl.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+    const { tracesEl, botEl } = createBotTurn();
     let streamedText = "";
 
     try {
@@ -253,11 +285,12 @@
             botEl.textContent = streamedText;
             $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
           } else if (eventName === "tool_call" || eventName === "tool_result") {
-            addTraceCard(payload);
+            addTraceCard(payload, tracesEl);
           } else if (eventName === "cart_update") {
             renderCart(payload);
           } else if (eventName === "order_update") {
             refreshOrders();
+            loadHistory(null);
           } else if (eventName === "error") {
             botEl.className = "chat-bubble error text-sm";
             botEl.textContent = payload.message || "An error occurred.";
@@ -385,10 +418,44 @@
       state.pendingPreview = null;
       refreshCart();
       refreshOrders();
+      loadHistory(null);
       openOrderStream(order.id);
     } catch (err) {
       errEl.textContent = err.message;
       errEl.classList.remove("hidden");
+    }
+  }
+
+  async function loadHistory(month = state.historyMonth) {
+    try {
+      const qs = month ? `?month=${encodeURIComponent(month)}` : "";
+      const page = await api(`/api/orders/history${qs}`);
+      state.historyMonth = page.month;
+      state.historyPrevMonth = page.prev_month;
+      state.historyNextMonth = page.next_month;
+      $("history-month-label").textContent = page.month_label;
+      $("btn-history-older").disabled = !page.has_older;
+      $("btn-history-newer").disabled = !page.has_newer;
+      renderHistory(page.orders, page.month_label);
+    } catch {
+      // ignore if signed out
+    }
+  }
+
+  function startHistoryAutoRefresh() {
+    stopHistoryAutoRefresh();
+    state.historyPollTimer = setInterval(() => {
+      if (!state.user || document.visibilityState !== "visible") return;
+      refreshOrders();
+      // Keep the currently viewed month synced with any new orders in DB
+      loadHistory(state.historyMonth);
+    }, 10000);
+  }
+
+  function stopHistoryAutoRefresh() {
+    if (state.historyPollTimer) {
+      clearInterval(state.historyPollTimer);
+      state.historyPollTimer = null;
     }
   }
 
@@ -410,12 +477,110 @@
     }
     const es = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/stream`);
     es.addEventListener("order_update", () => {
-      api("/api/orders").then(renderOrders).catch(() => {});
+      refreshOrders();
+      loadHistory(state.historyMonth);
     });
     es.onerror = () => {
       es.close();
     };
     state.orderStream = es;
+  }
+
+  function formatHistoryDate(date) {
+    return date.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  function formatHistoryTime(date) {
+    return date.toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  }
+
+  function renderHistory(orders, monthLabel = "this month") {
+    const container = $("order-history");
+    if (!container) return;
+    if (!orders || orders.length === 0) {
+      container.innerHTML = `<p class="text-xs text-stone-500 px-1">No orders in ${escapeHtml(monthLabel)}.</p>`;
+      return;
+    }
+
+    const sorted = [...orders].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+
+    const groups = [];
+    const byKey = new Map();
+    for (const order of sorted) {
+      const dt = new Date(order.created_at);
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      if (!byKey.has(key)) {
+        const group = { key, label: formatHistoryDate(dt), total: 0, orders: [] };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      const group = byKey.get(key);
+      group.orders.push({ order, dt });
+      if (order.status !== "CANCELLED") {
+        group.total += Number(order.total_amount) || 0;
+      }
+    }
+
+    container.innerHTML = groups
+      .map(
+        (group) => `
+      <div class="space-y-1.5">
+        <div class="sticky top-0 z-10 flex items-center justify-between px-2 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] font-semibold text-stone-700">
+          <span>${escapeHtml(group.label)}</span>
+          <span class="text-orange-700">Total: ₹${group.total}</span>
+        </div>
+        <div class="space-y-1.5">
+          ${group.orders
+            .map(({ order, dt }) => {
+              const restaurant = order.restaurant_name || order.restaurant_id;
+              const isCancelled = order.status === "CANCELLED";
+              const statusClass =
+                order.status === "CANCELLED"
+                  ? "bg-red-100 text-red-700"
+                  : order.status === "DELIVERED"
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "bg-orange-100 text-orange-700";
+              const totalQty = (order.items || []).reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+              const itemsHtml = (order.items || [])
+                .map(
+                  (item) => `
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium text-stone-800 truncate">${escapeHtml(item.dish_name)}</span>
+                  <span class="text-[11px] text-stone-500 flex-shrink-0">Qty: ${item.quantity}</span>
+                </div>`
+                )
+                .join("");
+              return `
+              <div class="rounded-xl border border-stone-100 bg-stone-50 p-2.5 space-y-1 ${isCancelled ? "opacity-75" : ""}">
+                <div class="space-y-0.5">${itemsHtml}</div>
+                <div class="flex items-center justify-between gap-2 text-[11px] text-stone-500 pt-0.5">
+                  <span class="truncate">${escapeHtml(restaurant)}</span>
+                  <span class="flex-shrink-0">${escapeHtml(formatHistoryTime(dt))}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px] pt-1 border-t border-stone-200/70">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold uppercase ${statusClass}">${escapeHtml(order.status)}</span>
+                    <span class="text-stone-500">Qty: ${totalQty}</span>
+                  </div>
+                  <span class="font-semibold text-stone-900 flex-shrink-0">Bill: ₹${order.total_amount}</span>
+                </div>
+              </div>`;
+            })
+            .join("")}
+        </div>
+      </div>`
+      )
+      .join("");
   }
 
   function renderOrders(orders) {
@@ -428,6 +593,17 @@
     const latest = orders[0];
     const currentIndex = ORDER_STEPS.indexOf(latest.status);
     const canCancel = ["PLACED", "ACCEPTED", "PREPARING"].includes(latest.status);
+    const restaurant = latest.restaurant_name || latest.restaurant_id;
+    const totalQty = (latest.items || []).reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+    const itemsHtml = (latest.items || [])
+      .map(
+        (item) => `
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-medium text-stone-800 truncate">${escapeHtml(item.dish_name)}</span>
+            <span class="text-[11px] text-stone-500 flex-shrink-0">Qty: ${item.quantity}</span>
+          </div>`
+      )
+      .join("");
 
     container.innerHTML = `
       <div class="space-y-2">
@@ -441,9 +617,17 @@
               : "bg-orange-100 text-orange-700"
           }">${escapeHtml(latest.status)}</span>
         </div>
-        <div class="text-xs text-stone-600 flex justify-between">
-          <span>Total: <strong>₹${latest.total_amount}</strong></span>
-          <span>ETA: ${latest.eta_minutes} min</span>
+        <div class="rounded-xl border border-stone-100 bg-stone-50 p-2.5 space-y-1">
+          <div class="text-[11px] font-semibold text-stone-600 truncate">${escapeHtml(restaurant)}</div>
+          <div class="space-y-0.5">${itemsHtml}</div>
+          <div class="flex items-center justify-between text-[11px] text-stone-500 pt-1 border-t border-stone-200/70">
+            <span>Total Qty: ${totalQty}</span>
+            <span>ETA: ${latest.eta_minutes} min</span>
+          </div>
+        </div>
+        <div class="text-xs text-stone-700 flex justify-between font-medium">
+          <span>Total Bill</span>
+          <span class="font-semibold text-stone-900">₹${latest.total_amount}</span>
         </div>
         ${
           latest.status !== "CANCELLED"
@@ -489,11 +673,8 @@
   $("chat-form").addEventListener("submit", handleChatSubmit);
   $("btn-toggle-traces").addEventListener("click", () => {
     state.tracesVisible = !state.tracesVisible;
-    $("trace-panel").classList.toggle("hidden", !state.tracesVisible);
+    $("chat-messages").classList.toggle("traces-hidden", !state.tracesVisible);
     $("btn-toggle-traces").textContent = state.tracesVisible ? "Hide Tool Traces" : "Show Tool Traces";
-  });
-  $("btn-clear-traces").addEventListener("click", () => {
-    $("trace-list").innerHTML = '<p class="italic text-[11px]">Tool calls cleared.</p>';
   });
 
   $("btn-clear-cart").addEventListener("click", async () => {
@@ -503,6 +684,13 @@
   $("btn-confirm-cancel").addEventListener("click", () => $("confirm-modal").classList.add("hidden"));
   $("btn-confirm-place").addEventListener("click", handlePlaceOrder);
   $("btn-refresh-orders").addEventListener("click", refreshOrders);
+  $("btn-refresh-history").addEventListener("click", () => loadHistory(state.historyMonth));
+  $("btn-history-older").addEventListener("click", () => {
+    if (state.historyPrevMonth) loadHistory(state.historyPrevMonth);
+  });
+  $("btn-history-newer").addEventListener("click", () => {
+    if (state.historyNextMonth) loadHistory(state.historyNextMonth);
+  });
 
   checkSession();
 })();
