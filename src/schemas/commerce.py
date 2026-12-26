@@ -126,6 +126,7 @@ class OrderResponse(BaseModel):
     id: str
     user_id: str
     restaurant_id: str
+    restaurant_name: str = ""
     status: OrderStatus
     total_amount: int
     delivery_address: str = ""
@@ -135,6 +136,18 @@ class OrderResponse(BaseModel):
     updated_at: datetime
     cancelled_at: datetime | None = None
     items: list[OrderItemOut]
+
+
+class OrderHistoryPageResponse(BaseModel):
+    month: str
+    month_label: str
+    orders: list[OrderResponse]
+    total_amount: int = 0
+    total_orders: int = 0
+    has_older: bool = False
+    has_newer: bool = False
+    prev_month: str | None = None
+    next_month: str | None = None
 
 
 class OrderStatusEvent(BaseModel):
