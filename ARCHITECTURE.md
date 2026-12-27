@@ -23,7 +23,7 @@ flowchart LR
 ### Authenticated Order & Confirmation Flow
 
 ```mermaid
-<!-- sequenceDiagram
+sequenceDiagram
     actor User
     participant API as FastAPI (/api/chat)
     participant Agent as Genie (Google ADK)
@@ -70,110 +70,6 @@ erDiagram
     RESTAURANTS ||--o{ ORDERS : fulfills
     DISHES ||--o{ CART_ITEMS : selected_in
     DISHES ||--o{ ORDER_ITEMS : snapshotted_in
-    ORDERS ||--o{ ORDER_ITEMS : contains
-    ORDER_CONFIRMATIONS |o--o{ ORDERS : authorizes
-
-    USERS {
-        string id PK "UUID (36)"
-        string email UK "nullable for eval users"
-        string password_hash "Argon2, nullable"
-        string full_name
-        string city "default Bengaluru"
-        string address
-        float lat "nullable"
-        float lng "nullable"
-        string diet "veg|jain|eggetarian|nonveg"
-        json allergens "list of lowercase strings"
-        int budget "default 500"
-        bool is_eval "default false"
-        datetime created_at
-    }
-
-    RESTAURANTS {
-        string id PK "R001-R120"
-        string name
-        string city "indexed"
-        string cuisine "indexed"
-        text description "raw untrusted text"
-        float lat
-        float lng
-        float rating
-        string open_hours
-        bool is_open
-        int price_band "1-4"
-    }
-
-    DISHES {
-        string id PK "D0001-D3000"
-        string restaurant_id FK "CASCADE"
-        string name "indexed"
-        string veg_type "veg|egg|nonveg, indexed"
-        bool jain_friendly
-        int spice_level "0-5"
-        json allergens "list of strings"
-        int price "rupees, indexed"
-        int prep_minutes
-        float rating
-    }
-
-    CART_ITEMS {
-        int id PK "autoincrement"
-        string user_id FK "UNIQUE with dish_id, CASCADE"
-        string restaurant_id FK "CASCADE"
-        string dish_id FK "UNIQUE with user_id, CASCADE"
-        int quantity "default 1"
-        datetime added_at
-    }
-
-    ORDER_CONFIRMATIONS {
-        string id PK "UUID (36)"
-        string user_id FK "CASCADE"
-        string cart_snapshot_hash "SHA-256 (64)"
-        int total_amount
-        bool requires_high_value_confirm "true if > 2000"
-        datetime expires_at "5-min TTL"
-        bool used "single-use"
-        datetime created_at
-    }
-
-    ORDERS {
-        string id PK "UUID/str (64)"
-        string user_id FK "CASCADE"
-        string restaurant_id FK
-        string status "PLACED..DELIVERED|CANCELLED"
-        int total_amount
-        string delivery_address
-        int eta_minutes
-        string confirmation_id FK "SET NULL"
-        datetime created_at
-        datetime updated_at
-        datetime cancelled_at "nullable"
-    }
-
-    ORDER_ITEMS {
-        int id PK "autoincrement"
-        string order_id FK "CASCADE"
-        string dish_id FK
-        string dish_name "snapshot"
-        int unit_price "snapshot"
-        int quantity
-    } -->
-```
-
-```mermaid
-mermaid
-erDiagram
-    USERS ||--o{ CART_ITEMS : has
-    USERS ||--o{ ORDER_CONFIRMATIONS : requests
-    USERS ||--o{ ORDERS : places
-
-    RESTAURANTS ||--o{ DISHES : offers
-    RESTAURANTS ||--o{ CART_ITEMS : supplies
-    RESTAURANTS ||--o{ ORDERS : fulfills
-
-    DISHES ||--o{ CART_ITEMS : selected_in
-    DISHES ||--o{ ORDER_ITEMS : snapshotted_in
-
     ORDERS ||--o{ ORDER_ITEMS : contains
     ORDER_CONFIRMATIONS |o--o{ ORDERS : authorizes
 
